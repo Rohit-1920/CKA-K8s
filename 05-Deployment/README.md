@@ -1,6 +1,6 @@
 # ☸️ Kubernetes Deployments
 
-> **A Deployment manages stateless applications in Kubernetes.** It provides declarative updates, scaling, rolling updates and rollbacks by managing ReplicaSets and Pods.
+> **A Deployment manages stateless applications in Kubernetes.** It manages ReplicaSets and provides declarative updates, scaling, rolling updates, rollbacks and revision history.
 
 ---
 
@@ -20,7 +20,7 @@ A Deployment is a Kubernetes resource used to manage application Pods.
 
 | Without Deployments | With Deployments |
 |---|---|
-| Pods must be managed manually. | Automatically manages Pods. |
+| Pods must be managed manually. | Automatically manages Pods through ReplicaSets. |
 | Failed Pods need manual replacement. | Replaces failed Pods automatically. |
 | Scaling requires manual Pod creation. | Easily scales replicas. |
 | Application updates are difficult to manage. | Supports rolling updates. |
@@ -37,7 +37,7 @@ A Deployment does not directly manage Pods. It manages ReplicaSets, which manage
 3. The Deployment Controller creates a ReplicaSet.
 4. The ReplicaSet creates the required Pods.
 5. If a Pod fails or is deleted, the ReplicaSet creates a replacement.
-6. When the Deployment configuration changes, Kubernetes creates a new ReplicaSet and manages the update.
+6. When the Pod template changes, the Deployment creates a new ReplicaSet and manages the update.
 
 **Architecture:**
 
@@ -55,7 +55,43 @@ A Deployment does not directly manage Pods. It manages ReplicaSets, which manage
 
 <badge color="success">Key Point</badge> Deployment → ReplicaSet → Pods.
 
-## 4. Creating a Deployment
+## 4. Why Deployment Over ReplicaSet?
+
+A ReplicaSet ensures that the desired number of Pods are running. However, it does not provide the complete application update and rollback management needed in production.
+
+A Deployment manages ReplicaSets and provides additional capabilities.
+
+### ReplicaSet vs Deployment
+
+| ReplicaSet | Deployment |
+|---|---|
+| Maintains the desired number of Pods. | Manages ReplicaSets and Pods. |
+| Supports scaling. | Supports scaling. |
+| Does not manage rolling updates between application versions. | Supports rolling updates. |
+| Does not provide Deployment revision history and rollback commands. | Maintains revision history and supports rollbacks. |
+| Requires manual management when changing versions. | Automatically manages ReplicaSets during updates. |
+
+### Example: Updating an Application
+
+Suppose you are running three Nginx Pods using version `1.27` and want to update to `1.28`.
+
+**If you use a ReplicaSet directly:**
+
+- You need to manage the transition between old and new Pods yourself.
+- Changing the ReplicaSet's Pod template does not automatically replace its existing Pods.
+- You need to handle the update process manually.
+
+**If you use a Deployment:**
+
+1. Update the container image.
+2. Deployment creates a new ReplicaSet.
+3. New Pods are gradually created.
+4. Old Pods are gradually removed.
+5. Previous ReplicaSets are retained for possible rollback.
+
+<badge color="success">Remember</badge> Use Deployments for managing stateless applications. ReplicaSets are generally managed by Deployments rather than created directly.
+
+## 5. Creating a Deployment
 
 Deployments can be created using imperative commands or declarative YAML files.
 
@@ -109,7 +145,7 @@ kubectl get deployments
 ```
 Displays Deployments in the current namespace.
 
-## 5. Deployment YAML Structure
+## 6. Deployment YAML Structure
 
 Important fields in a Deployment manifest:
 
@@ -143,7 +179,7 @@ template:
 
 > **Remember:** The selector identifies which Pods belong to the Deployment. In `apps/v1`, the selector is required and immutable after creation.
 
-## 6. Scaling Deployments
+## 7. Scaling Deployments
 
 Scaling means increasing or decreasing the number of Pod replicas.
 
@@ -187,16 +223,17 @@ kubectl get pods
 ```
 Displays the Pods created by the Deployment.
 
-## 7. Rolling Updates
+## 8. Rolling Updates
 
-A Rolling Update gradually replaces old Pods with new Pods without taking the application completely offline.
+A Rolling Update gradually replaces old Pods with new Pods without taking the application completely offline, provided enough replicas remain available.
 
-When you update the container image:
+**Working:**
 
-1. The Deployment creates a new ReplicaSet.
-2. New Pods are gradually created.
-3. Old Pods are gradually terminated.
-4. The update continues until the desired state is reached.
+1. Update the container image in the Deployment.
+2. The Deployment creates a new ReplicaSet.
+3. New Pods are gradually created.
+4. Old Pods are gradually terminated.
+5. The update continues until the desired state is reached.
 
 **Example:**
 
@@ -240,7 +277,7 @@ spec:
 - `maxSurge: 1` allows one extra Pod above the desired replica count.
 - `maxUnavailable: 1` allows one Pod to be unavailable during the update.
 
-## 8. Deployment Strategies
+## 9. Deployment Strategies
 
 Kubernetes Deployments support two update strategies.
 
@@ -273,7 +310,7 @@ spec:
 | Default strategy | Must be configured |
 | Supports gradual updates | Creates the new version after removing the old one |
 
-## 9. Rollbacks and Deployment Revisions
+## 10. Rollbacks and Deployment Revisions
 
 A Deployment creates a new revision when its Pod template changes, such as when the container image is updated.
 
@@ -317,7 +354,7 @@ Displays the ReplicaSets associated with the Deployment.
 
 <badge color="info">Important</badge> Rollbacks restore the previous Pod template. Changes to external resources, such as ConfigMaps or Secrets, are not automatically reversed.
 
-## 10. Pause and Resume Deployments
+## 11. Pause and Resume Deployments
 
 You can pause a Deployment to stop processing further changes to its Pod template temporarily.
 
@@ -342,7 +379,7 @@ kubectl rollout status deployment/nginx-deployment
 ```
 Checks the rollout status.
 
-## 11. Important kubectl Commands
+## 12. Important kubectl Commands
 
 ### View Deployments
 
@@ -391,9 +428,9 @@ Changes the desired number of replicas to four.
 | `kubectl rollout undo deployment/<name>` | Rolls back to the previous revision. |
 | `kubectl rollout restart deployment/<name>` | Restarts Pods managed by the Deployment. |
 | `kubectl rollout pause deployment/<name>` | Pauses the rollout. |
-| `kubectl rollout resume deployment/<name>` | Resumes the rollout. |
+| `kubectl rollout resume deployment/<name>` | Resumes a paused rollout. |
 
-## 12. Deployment Troubleshooting
+## 13. Deployment Troubleshooting
 
 | Problem | Possible Cause | What to Check |
 |---|---|---|
@@ -452,8 +489,9 @@ Displays cluster events in chronological order.
 
 | Concept | Remember |
 |---|---|
-| Deployment | Manages application Pods |
+| Deployment | Manages ReplicaSets and application Pods |
 | ReplicaSet | Maintains the desired number of Pods |
+| Deployment over ReplicaSet | Provides rolling updates, revisions and rollbacks |
 | Pod Template | Defines how Pods are created |
 | Selector | Identifies Pods managed by the Deployment |
 | Scaling | Changes the number of replicas |
@@ -468,6 +506,7 @@ Displays cluster events in chronological order.
 ## 📚 Official Documentation
 
 - [Kubernetes Deployments](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/)
+- [ReplicaSets](https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/)
 - [Updating a Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#updating-a-deployment)
 - [Rolling Back a Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-back-a-deployment)
 - [Scaling a Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#scaling-a-deployment)
